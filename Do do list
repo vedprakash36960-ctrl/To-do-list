@@ -1,0 +1,595 @@
+import { useState, useMemo } from "react";
+import { Plus, Trash2, Calendar, Tag, X } from "lucide-react";
+
+const CATEGORIES = [
+  { id: "personal", label: "Personal", color: "#8A9A7E" },
+  { id: "work", label: "Work", color: "#C1654A" },
+  { id: "errands", label: "Errands", color: "#B08968" },
+  { id: "other", label: "Other", color: "#9A9A9A" },
+];
+
+const PRIORITIES = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+];
+
+let nextId = 1;
+
+export default function TodoApp() {
+  const [tasks, setTasks] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [draftCategory, setDraftCategory] = useState("personal");
+  const [draftPriority, setDraftPriority] = useState("medium");
+  const [draftDue, setDraftDue] = useState("");
+  const [filterCategory, setFilterCategory] = useState("all");
+  const [showComposer, setShowComposer] = useState(false);
+
+  function addTask() {
+    const text = draft.trim();
+    if (!text) return;
+    setTasks((prev) => [
+      ...prev,
+      {
+        id: nextId++,
+        text,
+        done: false,
+        category: draftCategory,
+        priority: draftPriority,
+        due: draftDue || null,
+        createdAt: Date.now(),
+      },
+    ]);
+    setDraft("");
+    setDraftDue("");
+    setDraftPriority("medium");
+    setShowComposer(false);
+  }
+
+  function toggleTask(id) {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
+    );
+  }
+
+  function deleteTask(id) {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  const filtered = useMemo(() => {
+    const list =
+      filterCategory === "all"
+        ? tasks
+        : tasks.filter((t) => t.category === filterCategory);
+    const priorityRank = { high: 0, medium: 1, low: 2 };
+    return [...list].sort((a, b) => {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      const pr = priorityRank[a.priority] - priorityRank[b.priority];
+      if (pr !== 0) return pr;
+      return a.createdAt - b.createdAt;
+    });
+  }, [tasks, filterCategory]);
+
+  const remaining = tasks.filter((t) => !t.done).length;
+
+  function categoryMeta(id) {
+    return CATEGORIES.find((c) => c.id === id) || CATEGORIES[3];
+  }
+
+  function formatDue(dateStr) {
+    if (!dateStr) return null;
+    const d = new Date(dateStr + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((d - today) / 86400000);
+    const label = d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+    const overdue = diffDays < 0;
+    let relative = label;
+    if (diffDays === 0) relative = "Today";
+    else if (diffDays === 1) relative = "Tomorrow";
+    return { label: relative, overdue };
+  }
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "#FAF8F4",
+        color: "#2B2B2B",
+        fontFamily:
+          "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        padding: "0",
+      }}
+    >
+      <style>{`
+        @keyframes strikeIn {
+          from { stroke-dashoffset: 120; }
+          to { stroke-dashoffset: 0; }
+        }
+        .strike-svg path {
+          stroke-dasharray: 120;
+          stroke-dashoffset: 120;
+          animation: strikeIn 0.35s ease forwards;
+        }
+        .task-row {
+          transition: background 0.15s ease;
+        }
+        .task-row:hover {
+          background: #F3EFE6;
+        }
+        .composer-enter {
+          animation: composerIn 0.2s ease;
+        }
+        @keyframes composerIn {
+          from { opacity: 0; transform: translateY(-6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: opacity(0.5);
+        }
+        .chip-btn:focus-visible, .icon-btn:focus-visible, .text-input:focus-visible {
+          outline: 2px solid #C1654A;
+          outline-offset: 2px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .strike-svg path { animation: none; stroke-dashoffset: 0; }
+          .composer-enter { animation: none; }
+        }
+      `}</style>
+
+      <div style={{ maxWidth: 640, margin: "0 auto", padding: "48px 24px 120px" }}>
+        {/* Header */}
+        <header style={{ marginBottom: 36 }}>
+          <h1
+            style={{
+              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontSize: 38,
+              fontWeight: 400,
+              letterSpacing: "-0.01em",
+              margin: 0,
+              color: "#2B2B2B",
+            }}
+          >
+            Slate
+          </h1>
+          <p style={{ margin: "6px 0 0", fontSize: 14, color: "#8A8478" }}>
+            {tasks.length === 0
+              ? "A clean page to start your day."
+              : remaining === 0
+              ? "Everything's done. Nice work."
+              : `${remaining} task${remaining === 1 ? "" : "s"} left`}
+          </p>
+        </header>
+
+        {/* Category filter */}
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            marginBottom: 24,
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            className="chip-btn"
+            onClick={() => setFilterCategory("all")}
+            style={{
+              padding: "6px 14px",
+              borderRadius: 20,
+              border: "1px solid #E3DFD6",
+              background: filterCategory === "all" ? "#2B2B2B" : "transparent",
+              color: filterCategory === "all" ? "#FAF8F4" : "#6B6B6B",
+              fontSize: 13,
+              cursor: "pointer",
+              fontWeight: 500,
+            }}
+          >
+            All
+          </button>
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              className="chip-btn"
+              onClick={() => setFilterCategory(c.id)}
+              style={{
+                padding: "6px 14px",
+                borderRadius: 20,
+                border: "1px solid #E3DFD6",
+                background:
+                  filterCategory === c.id ? c.color : "transparent",
+                color: filterCategory === c.id ? "#FFF" : "#6B6B6B",
+                fontSize: 13,
+                cursor: "pointer",
+                fontWeight: 500,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: "50%",
+                  background: filterCategory === c.id ? "#FFF" : c.color,
+                  display: "inline-block",
+                }}
+              />
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Task list */}
+        <div
+          style={{
+            border: "1px solid #E3DFD6",
+            borderRadius: 14,
+            background: "#FFFFFF",
+            overflow: "hidden",
+          }}
+        >
+          {filtered.length === 0 ? (
+            <div
+              style={{
+                padding: "48px 24px",
+                textAlign: "center",
+                color: "#A8A29A",
+                fontSize: 14,
+              }}
+            >
+              {tasks.length === 0
+                ? "Nothing here yet. Add your first task below."
+                : "No tasks in this category."}
+            </div>
+          ) : (
+            filtered.map((t, i) => {
+              const cat = categoryMeta(t.category);
+              const due = formatDue(t.due);
+              return (
+                <div
+                  key={t.id}
+                  className="task-row"
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    padding: "14px 18px",
+                    borderBottom:
+                      i === filtered.length - 1 ? "none" : "1px solid #EFEBE2",
+                  }}
+                >
+                  <button
+                    className="icon-btn"
+                    onClick={() => toggleTask(t.id)}
+                    aria-label={t.done ? "Mark as not done" : "Mark as done"}
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: "50%",
+                      border: `1.5px solid ${t.done ? "#8A9A7E" : "#C8C2B6"}`,
+                      background: t.done ? "#8A9A7E" : "transparent",
+                      flexShrink: 0,
+                      marginTop: 2,
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: 0,
+                    }}
+                  >
+                    {t.done && (
+                      <svg width="11" height="9" viewBox="0 0 11 9" fill="none">
+                        <path
+                          d="M1 4.5L4 7.5L10 1"
+                          stroke="#FFF"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </button>
+
+                  <div style={{ flex: 1, position: "relative", minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 15,
+                        color: t.done ? "#A8A29A" : "#2B2B2B",
+                        position: "relative",
+                        display: "inline-block",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {t.text}
+                      {t.done && (
+                        <svg
+                          className="strike-svg"
+                          style={{
+                            position: "absolute",
+                            top: "50%",
+                            left: 0,
+                            width: "100%",
+                            height: 12,
+                            overflow: "visible",
+                          }}
+                          viewBox="0 0 100 12"
+                          preserveAspectRatio="none"
+                        >
+                          <path
+                            d="M1,6 Q25,2 50,7 T99,5"
+                            fill="none"
+                            stroke="#A8A29A"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        marginTop: 5,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          color: cat.color,
+                          fontWeight: 600,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: "50%",
+                            background: cat.color,
+                            display: "inline-block",
+                          }}
+                        />
+                        {cat.label}
+                      </span>
+                      {t.priority === "high" && !t.done && (
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            color: "#C1654A",
+                            fontWeight: 600,
+                          }}
+                        >
+                          High priority
+                        </span>
+                      )}
+                      {t.priority === "medium" && !t.done && (
+                        <span style={{ fontSize: 11.5, color: "#B0A48C" }}>
+                          Medium
+                        </span>
+                      )}
+                      {due && (
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            color: due.overdue && !t.done ? "#C1654A" : "#A8A29A",
+                            fontWeight: due.overdue && !t.done ? 600 : 400,
+                          }}
+                        >
+                          {due.overdue && !t.done ? "Overdue · " : ""}
+                          {due.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    className="icon-btn"
+                    onClick={() => deleteTask(t.id)}
+                    aria-label="Delete task"
+                    style={{
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "#C8C2B6",
+                      padding: 4,
+                      flexShrink: 0,
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = "#C1654A")}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = "#C8C2B6")}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Composer */}
+        <div style={{ marginTop: 20 }}>
+          {!showComposer ? (
+            <button
+              className="chip-btn"
+              onClick={() => setShowComposer(true)}
+              style={{
+                width: "100%",
+                padding: "13px 18px",
+                borderRadius: 12,
+                border: "1px dashed #D6D0C2",
+                background: "transparent",
+                color: "#8A8478",
+                fontSize: 14,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                fontWeight: 500,
+              }}
+            >
+              <Plus size={16} /> Add a task
+            </button>
+          ) : (
+            <div
+              className="composer-enter"
+              style={{
+                border: "1px solid #E3DFD6",
+                borderRadius: 14,
+                background: "#FFFFFF",
+                padding: 16,
+              }}
+            >
+              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                <input
+                  className="text-input"
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addTask();
+                    if (e.key === "Escape") setShowComposer(false);
+                  }}
+                  placeholder="What needs doing?"
+                  style={{
+                    flex: 1,
+                    border: "none",
+                    outline: "none",
+                    fontSize: 15,
+                    color: "#2B2B2B",
+                    background: "transparent",
+                  }}
+                />
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowComposer(false)}
+                  aria-label="Cancel"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "#C8C2B6",
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  paddingTop: 12,
+                  borderTop: "1px solid #EFEBE2",
+                }}
+              >
+                {/* Category select */}
+                <div style={{ display: "flex", gap: 6 }}>
+                  {CATEGORIES.map((c) => (
+                    <button
+                      key={c.id}
+                      className="chip-btn"
+                      onClick={() => setDraftCategory(c.id)}
+                      title={c.label}
+                      style={{
+                        width: 26,
+                        height: 26,
+                        borderRadius: "50%",
+                        border:
+                          draftCategory === c.id
+                            ? `2px solid ${c.color}`
+                            : "1px solid #E3DFD6",
+                        background:
+                          draftCategory === c.id ? c.color : "transparent",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                      aria-label={c.label}
+                    />
+                  ))}
+                </div>
+
+                <div style={{ width: 1, height: 20, background: "#EFEBE2" }} />
+
+                {/* Priority select */}
+                <select
+                  value={draftPriority}
+                  onChange={(e) => setDraftPriority(e.target.value)}
+                  style={{
+                    fontSize: 12.5,
+                    padding: "5px 8px",
+                    borderRadius: 8,
+                    border: "1px solid #E3DFD6",
+                    background: "#FAF8F4",
+                    color: "#6B6B6B",
+                    cursor: "pointer",
+                  }}
+                >
+                  {PRIORITIES.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} priority
+                    </option>
+                  ))}
+                </select>
+
+                {/* Due date */}
+                <input
+                  type="date"
+                  value={draftDue}
+                  onChange={(e) => setDraftDue(e.target.value)}
+                  style={{
+                    fontSize: 12.5,
+                    padding: "5px 8px",
+                    borderRadius: 8,
+                    border: "1px solid #E3DFD6",
+                    background: "#FAF8F4",
+                    color: "#6B6B6B",
+                    cursor: "pointer",
+                  }}
+                />
+
+                <button
+                  onClick={addTask}
+                  disabled={!draft.trim()}
+                  style={{
+                    marginLeft: "auto",
+                    padding: "7px 18px",
+                    borderRadius: 8,
+                    border: "none",
+                    background: draft.trim() ? "#2B2B2B" : "#E3DFD6",
+                    color: draft.trim() ? "#FAF8F4" : "#A8A29A",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: draft.trim() ? "pointer" : "default",
+                  }}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p
+          style={{
+            textAlign: "center",
+            fontSize: 12,
+            color: "#C8C2B6",
+            marginTop: 28,
+          }}
+        >
+          Tasks are kept for this session only.
+        </p>
+      </div>
+    </div>
+  );
+}
